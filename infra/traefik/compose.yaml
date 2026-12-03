@@ -1,0 +1,33 @@
+name: paas-infra
+
+services:
+  traefik:
+    image: traefik:v3
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=proxy
+      - --entrypoints.web.address=:80
+      # Mantém o X-Forwarded-Proto=https enviado pelo cloudflared. Sem isso,
+      # apps que exigem HTTPS podem entrar em redirecionamento infinito.
+      - --entrypoints.web.forwardedheaders.trustedips=172.16.0.0/12,192.168.0.0/16
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - proxy
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?defina TUNNEL_TOKEN em infra/traefik/.env}
+    depends_on:
+      - traefik
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    external: true
